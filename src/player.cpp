@@ -159,11 +159,23 @@ State& state() { return S; }
 void applyOffs(const State& b) {
     Ped p = game::me();
     if (!p.valid()) return;
-    if (b.god && !S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE); }
+    Ped sec = PLAYER::VI_GET_SECONDARY_PLAYER_PED();
+    const bool hasSec = game::exists(sec) && sec != p;
+    if (b.god && !S.god) {
+        ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE);
+        ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE);
+        if (hasSec) { ENTITY::SET_ENTITY_INVINCIBLE(sec, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(sec, TRUE); }
+    }
     if (b.invisible && !S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     if (b.freeze && !S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
-    if (b.policeIgnore && !S.policeIgnore) PLAYER::SET_POLICE_IGNORE_PLAYER(p, FALSE);
-    if (b.everyoneIgnore && !S.everyoneIgnore) PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, FALSE);
+    if (b.policeIgnore && !S.policeIgnore) {
+        PLAYER::SET_POLICE_IGNORE_PLAYER(p, FALSE);
+        if (hasSec) PLAYER::SET_POLICE_IGNORE_PLAYER(sec, FALSE);
+    }
+    if (b.everyoneIgnore && !S.everyoneIgnore) {
+        PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, FALSE);
+        if (hasSec) PLAYER::SET_EVERYONE_IGNORE_PLAYER(sec, FALSE);
+    }
     if (b.noRagdoll && !S.noRagdoll) PED::SET_PED_CAN_RAGDOLL(p, TRUE);
     if (b.neverWanted != S.neverWanted) neverWantedChanged();
     if (std::fabs(b.runSpeed - 1.f) > 0.001f && std::fabs(S.runSpeed - 1.f) <= 0.001f) PED::SET_PED_MOVE_RATE_OVERRIDE(p, 1.0f);
@@ -183,15 +195,15 @@ int buildMenu() {
         return [flag] { State b = S; b.*flag = !(S.*flag); applyOffs(b); };
     };
     ui::get(id)
-        .toggle("God Mode", &S.god, "Invincible and immune to damage. Re-applied every half second, because the game's scripts reset it.",
+        .toggle("God Mode", &S.god, "Invincible and immune to damage (both protagonists). Re-applied every half second, because the game's scripts reset it.",
                 changed(&State::god))
         .toggle("Invisible", &S.invisible, "Hides your character.", changed(&State::invisible))
         .toggle("Freeze Player", &S.freeze, "Locks your character in place.", changed(&State::freeze));
     noclip::toggleRow(ui::get(id));
     firstperson::rows(ui::get(id));
     ui::get(id)
-        .toggle("Police Ignore You", &S.policeIgnore, "Police won't react to you.", changed(&State::policeIgnore))
-        .toggle("Everyone Ignores You", &S.everyoneIgnore, "No ped reacts to you.", changed(&State::everyoneIgnore))
+        .toggle("Police Ignore You", &S.policeIgnore, "Police won't react to either protagonist.", changed(&State::policeIgnore))
+        .toggle("Everyone Ignores You", &S.everyoneIgnore, "No ped or guard reacts to either protagonist (great for co-op stealth).", changed(&State::everyoneIgnore))
         .toggle("Never Wanted", &S.neverWanted, "Keeps your wanted level at zero and the cap at 0 stars.", changed(&State::neverWanted))
         .action("Clear Wanted Level", "Clears your current wanted level.", [] {
             PLAYER::CLEAR_PLAYER_WANTED_LEVEL(game::me());
@@ -255,11 +267,23 @@ void tick(double now) {
     }
     if (now < g_nextSlow) return;
     g_nextSlow = now + 0.5;
-    if (S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE); }
+    Ped sec = PLAYER::VI_GET_SECONDARY_PLAYER_PED();
+    const bool hasSec = game::exists(sec) && sec != p;
+    if (S.god) {
+        ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE);
+        ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE);
+        if (hasSec) { ENTITY::SET_ENTITY_INVINCIBLE(sec, TRUE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(sec, FALSE); }
+    }
     if (S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
     if (S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
-    if (S.policeIgnore) PLAYER::SET_POLICE_IGNORE_PLAYER(p, TRUE);
-    if (S.everyoneIgnore) PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, TRUE);
+    if (S.policeIgnore) {
+        PLAYER::SET_POLICE_IGNORE_PLAYER(p, TRUE);
+        if (hasSec) PLAYER::SET_POLICE_IGNORE_PLAYER(sec, TRUE);
+    }
+    if (S.everyoneIgnore) {
+        PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, TRUE);
+        if (hasSec) PLAYER::SET_EVERYONE_IGNORE_PLAYER(sec, TRUE);
+    }
     if (S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(0);
     if (S.noRagdoll) PED::SET_PED_CAN_RAGDOLL(p, FALSE);
     if (S.stamina) PED::_RESTORE_PED_STAMINA(p, 100.f);

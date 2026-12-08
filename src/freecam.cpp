@@ -300,9 +300,9 @@ void tick(double now, float dt) {
 
 void drawHud() {
     if (g_mode == OFF || ui::hidden() || ui::isOpen()) return;
-    std::string s = util::fmt("FREECAM %s   speed %.1fx   FOV %.0f   |   WASD move  Space/Ctrl up/down  Shift fast  Z/X zoom  %s exit ghost",
-                              g_mode == NOCLIP ? "(no-clip)" : "", g_speed, g_fov, ui::keyName(ui::hotkey(ui::Hotkey::Ghost)).c_str());
-    float w = float(util::utf8Len(s)) * 0.0125f * 0.56f / ui::winAspect() + ui::PX(24);
+    std::string s = util::fmt("自由视角%s   速度 %.1fx   视野 %.0f   |   WASD 移动  空格/Ctrl 上下  Shift 加速  Z/X 缩放  %s 退出",
+                              g_mode == NOCLIP ? "（穿墙）" : "", g_speed, g_fov, ui::keyName(ui::hotkey(ui::Hotkey::Ghost)).c_str());
+    float w = util::utf8Cols(s) * 0.0125f * 0.56f / ui::winAspect() + ui::PX(24);
     ui::rect(0.5f - w * 0.5f, 0.955f, w, ui::PY(24), 0x0A0713B0);
     ui::rect(0.5f - w * 0.5f, 0.955f, w, ui::PY(2), ui::accent());
     ui::text(s, 0.5f, 0.955f + ui::PY(13), 0.0125f, 0xE9E4F5FF, 1);

@@ -1,5 +1,6 @@
 // Kerosene - utilities: strings, hashing, paths, ini files, logging.
 #include "kerosene.h"
+#include "zh_cn.h"
 #include <xinput.h>
 
 #include <algorithm>
@@ -29,9 +30,10 @@ void log(const char* f, ...) {
 
 void notify(const char* f, ...) {
     char buf[512];
+    const char* tf = zh::trc(f);
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), f, ap);
+    vsnprintf(buf, sizeof(buf), tf, ap);
     va_end(ap);
     logLine((std::string("[Kerosene] ") + buf).c_str());
     if (!ui::settings.cleanMode) showNotification(buf);
@@ -40,9 +42,10 @@ void notify(const char* f, ...) {
 void toast(const char* f, ...) {
     if (ui::settings.cleanMode) return;
     char buf[512];
+    const char* tf = zh::trc(f);
     va_list ap;
     va_start(ap, f);
-    vsnprintf(buf, sizeof(buf), f, ap);
+    vsnprintf(buf, sizeof(buf), tf, ap);
     va_end(ap);
     showNotification(buf);
 }
@@ -71,6 +74,40 @@ size_t utf8Len(const std::string& s) {
     for (unsigned char c : s)
         if ((c & 0xC0) != 0x80) ++n;
     return n;
+}
+
+float utf8StepCols(const std::string& s, size_t& i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    uint32_t cp = c;
+    size_t len = 1;
+    if ((c & 0x80) == 0) {
+        cp = c;
+        len = 1;
+    } else if ((c & 0xE0) == 0xC0 && i + 1 < s.size()) {
+        cp = ((c & 0x1Fu) << 6) | (static_cast<unsigned char>(s[i + 1]) & 0x3Fu);
+        len = 2;
+    } else if ((c & 0xF0) == 0xE0 && i + 2 < s.size()) {
+        cp = ((c & 0x0Fu) << 12) | ((static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 6)
+           | (static_cast<unsigned char>(s[i + 2]) & 0x3Fu);
+        len = 3;
+    } else if ((c & 0xF8) == 0xF0 && i + 3 < s.size()) {
+        cp = ((c & 0x07u) << 18) | ((static_cast<unsigned char>(s[i + 1]) & 0x3Fu) << 12)
+           | ((static_cast<unsigned char>(s[i + 2]) & 0x3Fu) << 6) | (static_cast<unsigned char>(s[i + 3]) & 0x3Fu);
+        len = 4;
+    }
+    i += len;
+    const bool wide = (cp >= 0x1100 && cp <= 0x115F) || (cp >= 0x2E80 && cp <= 0xA4CF)
+                   || (cp >= 0xAC00 && cp <= 0xD7A3) || (cp >= 0xF900 && cp <= 0xFAFF)
+                   || (cp >= 0xFE10 && cp <= 0xFE6F) || (cp >= 0xFF00 && cp <= 0xFF60)
+                   || (cp >= 0xFFE0 && cp <= 0xFFE6) || (cp >= 0x20000 && cp <= 0x2FA1F)
+                   || (cp >= 0x2018 && cp <= 0x201F) || cp == 0x2026 || cp == 0x2014;
+    return wide ? 1.85f : 1.0f;
+}
+
+float utf8Cols(const std::string& s) {
+    float cols = 0.f;
+    for (size_t i = 0; i < s.size();) cols += utf8StepCols(s, i);
+    return cols;
 }
 
 std::string utf8Prefix(const std::string& s, size_t chars) {

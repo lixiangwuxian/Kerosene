@@ -57,6 +57,8 @@ std::string upper(std::string s);
 std::string lower(std::string s);
 std::string trim(const std::string& s);
 size_t utf8Len(const std::string& s);
+float utf8StepCols(const std::string& s, size_t& i);
+float utf8Cols(const std::string& s);
 std::string utf8Prefix(const std::string& s, size_t chars);
 std::vector<std::string> split(const std::string& s, char sep);
 uint32_t joaat(const char* s);                // the game's 32-bit name hash (weather, weapons, groups)

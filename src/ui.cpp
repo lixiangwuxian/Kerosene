@@ -5,6 +5,7 @@
 // itself (vicehook/src/input.cpp), plugins included. The handler is fed from the real key state, only
 // while the game window has focus, once per game frame.
 #include "kerosene.h"
+#include "zh_cn.h"
 #include <sstream>
 
 #include <deque>
@@ -241,7 +242,9 @@ void watchTheme() {  // drawMenu only
 }  // namespace
 
 std::vector<std::string> themeNames() {
-    std::vector<std::string> v(kAccentNames, kAccentNames + kAccentCount);
+    std::vector<std::string> v;
+    v.reserve(size_t(kAccentCount) + g_custom.size());
+    for (int i = 0; i < kAccentCount; ++i) v.emplace_back(zh::trc(kAccentNames[i]));
     for (const CustomTheme& t : g_custom) v.push_back(t.name);
     return v;
 }
@@ -326,8 +329,8 @@ static Item& addItem(Menu& m, Type t, std::string label, std::string desc) {
     m.items.emplace_back();
     Item& it = m.items.back();
     it.type = t;
-    it.label = std::move(label);
-    it.desc = std::move(desc);
+    it.label = zh::tr(label);
+    it.desc = zh::tr(desc);
     return it;
 }
 Menu& Menu::action(std::string l, std::string d, std::function<void()> fn) {
@@ -351,6 +354,7 @@ Menu& Menu::real(std::string l, float* v, float mn, float mx, float step, const 
 }
 Menu& Menu::list(std::string l, int* idx, std::vector<std::string> o, std::string d, std::function<void()> c) {
     Item& it = addItem(*this, Type::List, std::move(l), std::move(d));
+    for (auto& s : o) s = zh::tr(s);
     it.i = idx; it.opts = std::move(o); it.fn = std::move(c);
     return *this;
 }
@@ -493,13 +497,13 @@ int keyFromName(const std::string& name) {
 }
 bool reservedKey(int vk, std::string* who) {
     if (underDarner() && (vk == VK_F1 || vk == VK_F2 || vk == VK_F3 || vk == VK_F7 || vk == VK_F8)) {
-        if (who) *who = vk == VK_F1 ? "darner's settings menu" : vk == VK_F2 ? "darner's what-limits-fps line"
-                      : vk == VK_F3 ? "darner's stats panel" : vk == VK_F7 ? "darner's hard GPU flush" : "darner's soft GPU flush";
+        if (who) *who = vk == VK_F1 ? "darner 设置菜单" : vk == VK_F2 ? "darner 帧率瓶颈显示"
+                      : vk == VK_F3 ? "darner 统计面板" : vk == VK_F7 ? "darner 强制 GPU 刷新" : "darner 软 GPU 刷新";
         return true;
     }
     if (layer() == Layer::Larp && (vk == VK_F2 || vk == VK_F6 || vk == VK_F7 || vk == VK_F9 || vk == VK_F10)) {
-        if (who) *who = vk == VK_F2 ? "the mouse release in GIMZZY's larp" : vk == VK_F6 ? "larp's mouse release"
-                      : vk == VK_F7 ? "larp's first-person view" : vk == VK_F9 ? "larp's performance panel" : "larp's settings menu";
+        if (who) *who = vk == VK_F2 ? "GIMZZY 版 larp 的鼠标释放键" : vk == VK_F6 ? "larp 的鼠标释放键"
+                      : vk == VK_F7 ? "larp 的第一人称视角键" : vk == VK_F9 ? "larp 的性能面板键" : "larp 的设置菜单键";
         return true;
     }
     return false;
@@ -529,7 +533,7 @@ int hotkey(Hotkey h) {
     for (int vk : kSpare) if (free(vk)) return vk;
     return a;
 }
-const char* hotkeyLabel(Hotkey h) { return kHotkeyLabels[int(h)]; }
+const char* hotkeyLabel(Hotkey h) { return zh::trc(kHotkeyLabels[int(h)]); }
 const char* hotkeyIniKey(Hotkey h) { return kHotkeyIni[int(h)]; }
 void captureKey(std::function<void(int)> done) {
     g_captureDone = std::move(done);
@@ -851,27 +855,71 @@ void hgrad(float x, float y, float w, float h, uint32_t l, uint32_t r) {
         rect(a / g_winW, y, (b - a) / g_winW, h, LerpColor(l, r, (i + 0.5f) / steps));
     }
 }
-float estW(const std::string& s, float size) { return float(util::utf8Len(s)) * size * th::CharW * (g_winH / g_winW); }
+bool isPureAscii(const std::string& s) {
+    for (unsigned char c : s) if (c >= 0x80) return false;
+    return true;
+}
+float estW(const std::string& s, float size) { return util::utf8Cols(s) * size * th::CharW * (g_winH / g_winW); }
 std::string fit(const std::string& s, float maxW, float size) {
     if (estW(s, size) <= maxW) return s;
-    float cw = size * th::CharW * (g_winH / g_winW);
-    int n = int(maxW / cw) - 2;
-    return n > 0 ? util::utf8Prefix(s, size_t(n)) + "..." : std::string("...");
+    const float cw = size * th::CharW * (g_winH / g_winW);
+    const float budget = maxW / cw - 3.f;
+    if (budget <= 0.f) return "...";
+    size_t i = 0;
+    float cols = 0.f;
+    while (i < s.size()) {
+        size_t next = i;
+        float c = util::utf8StepCols(s, next);
+        if (cols + c > budget) break;
+        cols += c;
+        i = next;
+    }
+    return s.substr(0, i) + "...";
 }
 std::vector<std::string> wrap(const std::string& s, float maxW, float size, size_t maxLines) {
     std::vector<std::string> lines;
     std::string cur;
     bool overflow = false;
-    for (const std::string& w : util::split(s, ' ')) {
-        if (w.empty()) continue;
-        std::string trial = cur.empty() ? w : cur + " " + w;
-        if (cur.empty() || estW(trial, size) <= maxW) { cur = trial; continue; }
-        lines.push_back(cur);
-        cur = w;
-        if (lines.size() == maxLines) { overflow = true; break; }
+    auto flushLine = [&](std::string nextChunk) {
+        lines.push_back(std::move(cur));
+        cur = std::move(nextChunk);
+        if (lines.size() == maxLines) overflow = true;
+    };
+    size_t i = 0;
+    bool hadSpace = false;
+    while (i < s.size() && !overflow) {
+        if (s[i] == ' ') {
+            hadSpace = true;
+            ++i;
+            continue;
+        }
+        if ((unsigned char)s[i] >= 0x80) {
+            size_t next = i;
+            util::utf8StepCols(s, next);
+            std::string ch = s.substr(i, next - i);
+            i = next;
+            std::string trial = (!cur.empty() && hadSpace) ? cur + " " + ch : cur + ch;
+            hadSpace = false;
+            if (cur.empty() || estW(trial, size) <= maxW) {
+                cur = std::move(trial);
+            } else {
+                flushLine(std::move(ch));
+            }
+        } else {
+            size_t start = i;
+            while (i < s.size() && s[i] != ' ' && (unsigned char)s[i] < 0x80) ++i;
+            std::string tok = s.substr(start, i - start);
+            std::string trial = (!cur.empty() && hadSpace) ? cur + " " + tok : cur + tok;
+            hadSpace = false;
+            if (cur.empty() || estW(trial, size) <= maxW) {
+                cur = std::move(trial);
+            } else {
+                flushLine(std::move(tok));
+            }
+        }
     }
-    if (!overflow && !cur.empty()) lines.push_back(cur);
-    if (overflow && !lines.empty()) lines.back() = fit(lines.back() + " ...", maxW, size);
+    if (!overflow && !cur.empty()) lines.push_back(std::move(cur));
+    if (overflow && !lines.empty()) lines.back() = fit(lines.back() + "...", maxW, size);
     for (auto& l : lines) l = fit(l, maxW, size);
     return lines;
 }
@@ -1108,8 +1156,8 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
     const uint32_t acc = accent();
     float end = right;
     if (it.badge == Badge::NA) {
-        badge("N/A", right, cy, th::NA);
-        return right - PX(52);
+        badge("暂不可用", right, cy, th::NA);
+        return right - (estW("暂不可用", th::TextSmall) + PX(18));
     }
     switch (it.type) {
     case Type::Toggle: {
@@ -1119,8 +1167,8 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
         rect(tx, ty, tw, PY(1), on ? WithA(th::On, 0x90) : 0xFFFFFF18);
         float kw = PX(12), kh = PY(10);
         rect(on ? tx + tw - kw - PX(2) : tx + PX(2), cy - kh * 0.5f, kw, kh, on ? th::On : th::Off);
-        text(on ? "ON" : "OFF", tx - PX(8), cy, th::TextSmall, on ? th::On : th::Off, 2);
-        end = tx - PX(8) - estW("OFF", th::TextSmall) - PX(8);
+        text(on ? "开" : "关", tx - PX(8), cy, th::TextSmall, on ? th::On : th::Off, 2);
+        end = tx - PX(8) - estW("关", th::TextSmall) - PX(8);
         break;
     }
     case Type::Int:
@@ -1148,7 +1196,7 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
     case Type::Link: {
         text(">", right, cy, th::TextRow, sel ? acc : th::TextMuted, 2);
         end = right - PX(18);
-        std::string v = it.value ? it.value() : std::string();
+        std::string v = it.value ? zh::tr(it.value()) : std::string();
         if (!v.empty()) {
             text(v, end, cy, th::TextSmall, th::TextMuted, 2);
             end -= estW(v, th::TextSmall) + PX(8);
@@ -1157,7 +1205,7 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
     }
     case Type::Action:
     case Type::Info: {
-        std::string v = it.value ? it.value() : std::string();
+        std::string v = it.value ? zh::tr(it.value()) : std::string();
         if (!v.empty()) {
             v = fit(v, th::ListBoxW + PX(20), th::TextSmall);
             text(v, right, cy, th::TextSmall, it.type == Type::Info ? th::TextDim : th::TextMuted, 2);
@@ -1167,15 +1215,15 @@ float drawValue(const Item& it, float right, float rowY, float cy, bool sel) {
     }
     }
     if (it.badge == Badge::Exp) {
-        badge("EXP", end, cy, th::Exp);
-        end -= PX(44);
+        badge("实验", end, cy, th::Exp);
+        end -= (estW("实验", th::TextSmall) + PX(18));
     }
     return end;
 }
 
 std::string breadcrumb(float maxW) {
     std::vector<std::string> parts;
-    for (size_t i = 0; i < g_nav.size(); ++i) parts.push_back(i == 0 ? std::string("HOME") : util::upper(get(g_nav[i].menu).title));
+    for (size_t i = 0; i < g_nav.size(); ++i) parts.push_back(i == 0 ? std::string("首页") : zh::tr(get(g_nav[i].menu).title));
     auto join = [&](size_t from) {
         std::string s = from > 0 ? "... > " : "";
         for (size_t i = from; i < parts.size(); ++i) s += (i > from ? "  >  " : "") + parts[i];
@@ -1307,8 +1355,8 @@ void drawMenu() {
         float h = th::TitleH * 0.66f, tw = h * th::TitleAspect * (g_winH / g_winW);
         drawImage(tt, SnapX(x + th::PadX), SnapY(tcy - h * 0.5f), tw, h, g_alpha);
     } else {
-        std::string title = g_nav.size() == 1 ? std::string("MAIN MENU") : util::upper(m.title);
-        if (pd::ready()) {
+        std::string title = g_nav.size() == 1 ? std::string("主菜单") : zh::tr(m.title);
+        if (pd::ready() && isPureAscii(title)) {
             float cap = th::TitleH * 0.50f;
             const float tw = pd::width(title, cap), room = w * 0.68f;
             if (tw > room) cap *= room / tw;
@@ -1335,7 +1383,7 @@ void drawMenu() {
     rect(x, y, w, listH, th::Panel);
     if (g_look.background >= 0) drawImage(g_look.background, x, y, w, listH, g_alpha * g_look.backgroundAlpha);
     if (n == 0) {
-        text(m.filter.empty() ? "(empty)" : "(no matches)", x + w * 0.5f, y + th::RowH * 0.5f, th::TextRow, th::TextMuted, 1);
+        text(m.filter.empty() ? "(空)" : "(无匹配项)", x + w * 0.5f, y + th::RowH * 0.5f, th::TextRow, th::TextMuted, 1);
     } else {
         float hy = y + g_hl * th::RowH;
         if (g_look.selection >= 0) drawImage(g_look.selection, x, hy, w, th::RowH, g_alpha * g_look.selectionAlpha);
@@ -1371,10 +1419,10 @@ void drawMenu() {
 
     // 5. Description
     const Item* cur = n > 0 ? &m.items[size_t(f.sel)] : nullptr;
-    std::string desc = cur ? cur->desc : std::string("Nothing here yet.");
+    std::string desc = cur ? cur->desc : std::string("此处暂无内容。");
     if (cur && cur->badge == Badge::Exp)
-        desc += settings.experimental ? "  [EXP: built on natives not yet checked in game]" : "  [EXP: locked, see Menu Settings]";
-    if (jobs::busy()) desc = std::string("Working: ") + jobs::current() + "...   " + desc;
+        desc += settings.experimental ? "  [实验：基于尚未在游戏内验证的原生函数]" : "  [实验：已锁定，见菜单设置]";
+    if (jobs::busy()) desc = std::string("处理中：") + zh::tr(jobs::current()) + "...   " + desc;
     // Wrapped once per text and width, not every frame.
     static std::string s_descKey;
     static float s_descW = -1.f;
@@ -1406,17 +1454,17 @@ void drawMenu() {
         hgrad(x, y + fh * 2.f + PY(2), w, PY(2), acc, acc2);
         float r1 = y + PY(2) + fh * 0.5f, r2 = r1 + fh;
         if (!g_usingPad) {
-            footerCell("Up/Down: Navigate", x, w * 0.5f, r1, true);
-            footerCell(page ? "Left/Right: Page" : "Left/Right: Adjust", x + w * 0.5f, w * 0.5f, r1, adj || page);
-            footerCell("Enter: Select", x, w / 3.f, r2, true);
-            footerCell("Backspace: Back", x + w / 3.f, w / 3.f, r2, true);
-            footerCell((keyName(hotkey(Hotkey::Menu)) + ": Close").c_str(), x + w * 2.f / 3.f, w / 3.f, r2, true);
+            footerCell("上下键：移动", x, w * 0.5f, r1, true);
+            footerCell(page ? "左右键：翻页" : "左右键：调节", x + w * 0.5f, w * 0.5f, r1, adj || page);
+            footerCell("回车：确认", x, w / 3.f, r2, true);
+            footerCell("退格：返回", x + w / 3.f, w / 3.f, r2, true);
+            footerCell((keyName(hotkey(Hotkey::Menu)) + "：关闭").c_str(), x + w * 2.f / 3.f, w / 3.f, r2, true);
         } else {
-            footerCell("D-Pad: Navigate", x, w * 0.5f, r1, true);
-            footerCell(page ? "D-Pad L/R: Page" : "D-Pad L/R: Adjust", x + w * 0.5f, w * 0.5f, r1, adj || page);
-            footerCell("A: Select", x, w / 3.f, r2, true);
-            footerCell("B: Back", x + w / 3.f, w / 3.f, r2, true);
-            footerCell("RB+Left: Close", x + w * 2.f / 3.f, w / 3.f, r2, true);
+            footerCell("十字键：移动", x, w * 0.5f, r1, true);
+            footerCell(page ? "十字键左右：翻页" : "十字键左右：调节", x + w * 0.5f, w * 0.5f, r1, adj || page);
+            footerCell("A：确认", x, w / 3.f, r2, true);
+            footerCell("B：返回", x + w / 3.f, w / 3.f, r2, true);
+            footerCell("RB+左：关闭", x + w * 2.f / 3.f, w / 3.f, r2, true);
         }
         y += fh * 2.f + PY(4);
     } else {
@@ -1438,11 +1486,11 @@ void drawMenu() {
         float bw = w - PX(24), bh = PY(84), bx = x + PX(12), by = settings.y + th::BannerH + th::TitleH + PY(40);
         rect(bx - PX(2), by - PY(2), bw + PX(4), bh + PY(4), acc);
         rect(bx, by, bw, bh, 0x0B0814FA);
-        text(g_text.prompt, bx + PX(12), by + PY(18), th::TextSmall, th::TextDim, 0);
+        text(zh::tr(g_text.prompt), bx + PX(12), by + PY(18), th::TextSmall, th::TextDim, 0);
         rect(bx + PX(12), by + PY(32), bw - PX(24), PY(28), 0x1A1428FF);
         bool caret = std::fmod(util::now(), 1.0) < 0.55;
         text(fit(g_text.value, bw - PX(48), th::TextRow) + (caret ? "|" : " "), bx + PX(20), by + PY(46), th::TextRow, th::TextSel, 0);
-        text("Type, Enter to save, Esc to cancel", bx + bw - PX(12), by + PY(74), th::TextFooter, th::TextMuted, 2);
+        text("输入内容，回车保存，Esc 取消", bx + bw - PX(12), by + PY(74), th::TextFooter, th::TextMuted, 2);
     }
     g_alpha = 1.f;
 }

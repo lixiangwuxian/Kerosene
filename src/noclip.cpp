@@ -241,9 +241,9 @@ void tick(double now, float dt) {
 
 void drawHud() {
     if (!g_on || ui::hidden() || ui::isOpen()) return;
-    std::string s = util::fmt("NOCLIP   speed %.1fx   |   WASD move  Space/Ctrl up/down  Shift fast  Alt slow  %s exit",
+    std::string s = util::fmt("穿墙飞行   速度 %.1fx   |   WASD 移动  空格/Ctrl 上下  Shift 加速  Alt 减速  %s 退出",
                               g_speed, ui::keyName(ui::hotkey(ui::Hotkey::Noclip)).c_str());
-    float w = float(util::utf8Len(s)) * 0.0125f * 0.56f / ui::winAspect() + ui::PX(24);
+    float w = util::utf8Cols(s) * 0.0125f * 0.56f / ui::winAspect() + ui::PX(24);
     ui::rect(0.5f - w * 0.5f, 0.955f, w, ui::PY(24), 0x0A0713B0);
     ui::rect(0.5f - w * 0.5f, 0.955f, w, ui::PY(2), ui::accent());
     ui::text(s, 0.5f, 0.955f + ui::PY(13), 0.0125f, 0xE9E4F5FF, 1);
