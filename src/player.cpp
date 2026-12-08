@@ -4,6 +4,7 @@
 // 2026-11-30): the game's own scripts set these states back, so toggles are re-applied every 500 ms
 // (move rate every frame) and switching one off applies the "off" value once.
 #include "kerosene.h"
+#include "zh_cn.h"
 
 namespace player {
 namespace {
@@ -152,6 +153,78 @@ void cashChange(bool absolute) {
     }
     else util::notify("Cash not changed: %s", wallet::text(r));
 }
+
+// ---- Criminal Profile (internal name: Temperament, build 1.0.2.1 natives) ----
+// CTemperamentManager maps joaat("jason")=0x257E5BAC and joaat("lucia")=0x2FE5AF54 to per-protagonist structs.
+// Score range: [-100.0, +10.0]. Tiers (ScoreToTier): > -11 = Professional (7), -41..-11 = Hardened (5),
+// -71..-41 = Violent (4), <= -71 = Psycho (2). State == 3 locks the character into Irredeemable.
+constexpr uint32_t kJasonKey = 0x257E5BACu;
+constexpr uint32_t kLuciaKey = 0x2FE5AF54u;
+constexpr uint64_t kNatGetTempVal   = 0xDBC5FD94E329B1B7ull;
+constexpr uint64_t kNatSetTempVal   = 0x4FA3A918D3A62600ull;
+constexpr uint64_t kNatGetTempTier  = 0x6FD083FFCF8D1155ull;
+constexpr uint64_t kNatGetTempState = 0x8E7E5529D775CC9Full;
+constexpr uint64_t kNatSetTempState = 0xB99BA0E3611EFFBBull;
+
+int g_profTarget = 0;       // 0 = Both, 1 = Jason, 2 = Lucia
+int g_profPreset = 0;       // 0..5
+float g_profScore = 10.0f;  // custom score slider [-100, +10]
+double g_profCacheNext[2] = {0, 0};
+
+bool tempSupported() {
+    return nativeExists(kNatGetTempVal) && nativeExists(kNatSetTempVal) && nativeExists(kNatGetTempTier);
+}
+const char* tierNameZh(int tier, int state) {
+    if (state == 3) return zh::trc("Irredeemable [Locked]");
+    if (tier >= 7) return zh::trc("Professional");
+    if (tier == 5) return zh::trc("Hardened");
+    if (tier == 4) return zh::trc("Violent");
+    return zh::trc("Psycho");
+}
+std::string profileText(uint32_t key, int slot) {
+    static std::string s_txt[2];
+    const double t = util::now();
+    if (t < g_profCacheNext[slot]) return s_txt[slot];
+    g_profCacheNext[slot] = t + 0.5;
+    if (!tempSupported()) return s_txt[slot] = "n/a";
+    const float val = vh::invoke<float>(kNatGetTempVal, key);
+    const int tier = vh::invoke<int>(kNatGetTempTier, key);
+    const int st = nativeExists(kNatGetTempState) ? vh::invoke<int>(kNatGetTempState, key) : 0;
+    return s_txt[slot] = util::fmt("%s (%+.1f)", tierNameZh(tier, st), val);
+}
+void invalidateProfileCache() { g_profCacheNext[0] = g_profCacheNext[1] = 0; }
+
+void applyTempOne(uint32_t key, float score, int state) {
+    if (!tempSupported()) return;
+    const float clamped = std::max(-100.0f, std::min(10.0f, score));
+    if (nativeExists(kNatSetTempState) && state >= 0) vh::invoke<void>(kNatSetTempState, key, state);
+    vh::invoke<void>(kNatSetTempVal, key, clamped);
+}
+void forTargetProtags(const std::function<void(uint32_t)>& fn) {
+    if (g_profTarget == 0 || g_profTarget == 1) fn(kJasonKey);
+    if (g_profTarget == 0 || g_profTarget == 2) fn(kLuciaKey);
+}
+void applyProfilePreset() {
+    if (!tempSupported()) { util::notify("Criminal Profile natives unavailable"); return; }
+    static const float kVals[] = {10.0f, -25.0f, -55.0f, -85.0f, -100.0f, -100.0f};
+    static const int kStates[] = {0, 0, 0, 0, 0, 3};
+    const int idx = std::max(0, std::min(g_profPreset, 5));
+    forTargetProtags([&](uint32_t k) { applyTempOne(k, kVals[idx], kStates[idx]); });
+    invalidateProfileCache();
+    util::notify("Criminal Profile updated");
+}
+void applyCustomProfile() {
+    if (!tempSupported()) { util::notify("Criminal Profile natives unavailable"); return; }
+    forTargetProtags([&](uint32_t k) { applyTempOne(k, g_profScore, 0); });
+    invalidateProfileCache();
+    util::notify("Criminal Profile set to %+.1f", g_profScore);
+}
+void unlockIrredeemable() {
+    if (!nativeExists(kNatSetTempState)) { util::notify("Criminal Profile natives unavailable"); return; }
+    forTargetProtags([](uint32_t k) { vh::invoke<void>(kNatSetTempState, k, 0); });
+    invalidateProfileCache();
+    util::notify("Irredeemable lock cleared");
+}
 }  // namespace
 
 State& state() { return S; }
@@ -213,7 +286,36 @@ int buildMenu() {
         .action("Set Wanted Level", "Clears, then raises your wanted level to the value above.", [] {
             setWanted(S.wanted);
             util::notify("Wanted level %d", PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()));
-        })
+        });
+    {
+        const int profM = ui::create("Criminal Profile", "criminal_profile");
+        ui::get(profM)
+            .info("Jason Profile", "Jason's live Criminal Profile tier and internal score (-100 to +10).",
+                  [] { return profileText(kJasonKey, 0); })
+            .info("Lucia Profile", "Lucia's live Criminal Profile tier and internal score (-100 to +10).",
+                  [] { return profileText(kLuciaKey, 1); })
+            .list("Profile Target", &g_profTarget, {"Jason & Lucia", "Jason Only", "Lucia Only"},
+                  "Choose which protagonist(s) the Criminal Profile controls below apply to.")
+            .list("Profile Preset", &g_profPreset,
+                  {"Professional (+10)", "Hardened (-25)", "Violent (-55)", "Psycho (-85)", "Psycho Min (-100)", "Irredeemable (Locked)"},
+                  "Pick a Criminal Profile tier, then press Apply Profile Preset.")
+            .action("Apply Profile Preset",
+                    "Sets the selected protagonist(s) to the chosen tier immediately (and clears Irredeemable lock for non-Irredeemable presets).",
+                    applyProfilePreset)
+            .real("Custom Profile Score", &g_profScore, -100.0f, 10.0f, 5.0f, "%.1f",
+                  "Exact internal Temperament score: > -11 Professional, -41..-11 Hardened, -71..-41 Violent, <= -71 Psycho.")
+            .action("Apply Custom Profile Score",
+                    "Applies the exact score above and clears any Irredeemable lock.",
+                    applyCustomProfile)
+            .action("Unlock Irredeemable",
+                    "Clears the permanent Irredeemable lock flag (state -> 0) so the character can recover normally.",
+                    unlockIrredeemable)
+            .toggle("Lock Professional", &S.lockProfessional,
+                    "Keeps the selected protagonist(s) locked at Professional (+10.0) so killing civilians never drops your Criminal Profile.");
+        ui::get(id).link("Criminal Profile", profM,
+                         "View and edit Jason & Lucia's Criminal Profile (Professional / Hardened / Violent / Psycho / Irredeemable), unlock Irredeemable, or lock at Professional.");
+    }
+    ui::get(id)
         .info("Cash", "Your story character's wallet as the game's inventory reports it, refreshed twice a second. Add Cash and Set Cash "
               "below change it. n/a while it can't be read.", cashText).exp()
         .list("Cash Amount", &g_cashIdx, cashLabels(), "The amount Add Cash adds, or Set Cash sets your wallet to. GTA VI caps pocket cash at $20,000 per character: above that, shops reject your purchases.").exp();
@@ -287,6 +389,9 @@ void tick(double now) {
     if (S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(0);
     if (S.noRagdoll) PED::SET_PED_CAN_RAGDOLL(p, FALSE);
     if (S.stamina) PED::_RESTORE_PED_STAMINA(p, 100.f);
+    if (S.lockProfessional && tempSupported()) {
+        forTargetProtags([](uint32_t k) { applyTempOne(k, 10.0f, 0); });
+    }
 }
 
 }  // namespace player
