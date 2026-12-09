@@ -113,13 +113,15 @@ bool go(int i) {
 std::string describe(const Loc& l) {
     std::string s = l.area.empty() ? i18n::name("category", l.region, l.region) : i18n::name("location", l.area, l.area);
     s += "  |  " + i18n::name("category", l.cat, l.cat);
-    if (l.fixed) s += "  |  Exact spot (checked in game).";
-    else s += g_calPoints ? util::fmt("  |  Map position, calibrated from %d checked place%s.", g_calPoints, g_calPoints == 1 ? "" : "s")
-                          : std::string("  |  Approximate map position: if you land off, go to the right spot and use Fix Last Location.");
-    if (hasFlag(l, "enterable")) s += " Has an interior (you land outside or on the roof until fixed).";
-    if (hasFlag(l, "unconfirmed") || hasFlag(l, "may-not-exist")) s += " Not confirmed by the mappers.";
-    if (hasFlag(l, "closed")) s += " Closed in game.";
-    if (hasFlag(l, "demolished")) s += " Demolished in game.";
+    if (l.fixed) s += "  |  " + i18n::tr("Exact spot (checked in game).");
+    else s += g_calPoints
+                  ? "  |  " + (g_calPoints == 1 ? i18n::tr("Map position, calibrated from 1 checked place.")
+                                                : util::fmt("Map position, calibrated from %d checked places.", g_calPoints))
+                  : "  |  " + i18n::tr("Approximate map position: if you land off, go to the right spot and use Fix Last Location.");
+    if (hasFlag(l, "enterable")) s += " " + i18n::tr("Has an interior (you land outside or on the roof until fixed).");
+    if (hasFlag(l, "unconfirmed") || hasFlag(l, "may-not-exist")) s += " " + i18n::tr("Not confirmed by the mappers.");
+    if (hasFlag(l, "closed")) s += " " + i18n::tr("Closed in game.");
+    if (hasFlag(l, "demolished")) s += " " + i18n::tr("Demolished in game.");
     return s;
 }
 
@@ -156,7 +158,7 @@ void rebuildList(ui::Menu& m) {
     case SEARCH:
         m.title = i18n::tr("Search Locations");
         m.action("Search...", "Type part of a name, street or area, e.g. \"ocean beach\" or \"gas\".", [] { searchPrompt(); })
-            .val([] { return g_search.empty() ? std::string("(type)") : "\"" + g_search + "\""; });
+            .val([] { return g_search.empty() ? i18n::tr("(type)") : "\"" + g_search + "\""; });
         if (q.empty()) return;
         for (size_t i = 0; i < g_locs.size(); ++i) if (g_locs[i].key.find(q) != std::string::npos) idx.push_back(int(i));
         if (idx.empty()) { m.info("No matches", "Nothing in locations.txt matches that."); return; }
@@ -357,8 +359,10 @@ int buildMenu() {
                 l.fx = here.x; l.fy = here.y; l.fz = here.z;
                 saveFixes();
                 calibrate();
-                util::notify("%s fixed (%.0f m from the map position). %d checked place%s now calibrate the rest.", shown.c_str(), off,
-                             g_calPoints, g_calPoints == 1 ? "" : "s");
+                if (g_calPoints == 1)
+                    util::notify("%s fixed (%.0f m from the map position). 1 checked place now calibrates the rest.", shown.c_str(), off);
+                else
+                    util::notify("%s fixed (%.0f m from the map position). %d checked places now calibrate the rest.", shown.c_str(), off, g_calPoints);
             })
             .val([] { return g_last >= 0 ? displayName(g_locs[size_t(g_last)]) : std::string(); })
             .action("Clear Fix for Last Location", "Back to its map position.", [] {

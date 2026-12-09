@@ -353,10 +353,13 @@ void applyList(const std::string& list, std::string what) {
         }
         util::log("wardrobe: %s into %s: %zu off, %zu on in the wardrobe, %d on the live look (%zu in the outfit)", whoName(), what.c_str(), cameOff.size(),
                   wentOn.size(), liveOn, live.size());
-        if (look == Look::NotHere) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d item%s), worn the next time %s appears").c_str(), whoLabel().c_str(), what.c_str(), n,
-                                                n == 1 ? "" : "s", whoLabel().c_str());
-        else if (look == Look::Failed) util::notify(i18n::tr("%s: %s saved in the wardrobe (%d), but it couldn't be shown: %s").c_str(), whoLabel().c_str(), what.c_str(), n, g_lookWhy.c_str());
-        else util::notify("%s: %s (%d item%s changed)", whoLabel().c_str(), what.c_str(), n, n == 1 ? "" : "s");
+        if (look == Look::NotHere) {
+            if (n == 1) util::notify("%s: %s saved in the wardrobe (1 item), worn the next time %s appears", whoLabel().c_str(), what.c_str(), whoLabel().c_str());
+            else util::notify("%s: %s saved in the wardrobe (%d items), worn the next time %s appears", whoLabel().c_str(), what.c_str(), n, whoLabel().c_str());
+        }
+        else if (look == Look::Failed) util::notify("%s: %s saved in the wardrobe (%d), but it couldn't be shown: %s", whoLabel().c_str(), what.c_str(), n, g_lookWhy.c_str());
+        else if (n == 1) util::notify("%s: %s (1 item changed)", whoLabel().c_str(), what.c_str());
+        else util::notify("%s: %s (%d items changed)", whoLabel().c_str(), what.c_str(), n);
         ui::refresh();
     });
 }
@@ -703,10 +706,15 @@ void takeAll() {
         if (r.requested.empty())
             util::notify(i18n::tr(r.leftOn.empty() ? "%s isn't wearing anything that comes off" : "%s has no body under its clothes: only accessories come off, and it wears none").c_str(),
                          who.c_str());
-        else if (!back)
-            util::notify(i18n::tr("%s: %d piece%s off%s").c_str(), who.c_str(), off, off == 1 ? "" : "s", r.base || r.bodyAssumed ? "" : " (accessories only: this model has no body under its clothes)");
+        else if (!back) {
+            const std::string note = r.base || r.bodyAssumed ? std::string() : " " + i18n::tr("(accessories only: this model has no body under its clothes)");
+            if (off == 1) util::notify("%s: 1 piece off%s", who.c_str(), note.c_str());
+            else util::notify("%s: %d pieces off%s", who.c_str(), off, note.c_str());
+        }
+        else if (off == 1)
+            util::notify("%s: 1 piece off, %d put back by the game (%s)", who.c_str(), back, metaped::list(r.returned).c_str());
         else
-            util::notify(i18n::tr("%s: %d piece%s off, %d put back by the game (%s)").c_str(), who.c_str(), off, off == 1 ? "" : "s", back, metaped::list(r.returned).c_str());
+            util::notify("%s: %d pieces off, %d put back by the game (%s)", who.c_str(), off, back, metaped::list(r.returned).c_str());
         ui::refresh();
     });
 }
@@ -1204,8 +1212,11 @@ void stripPed(const Ped p, const std::string who) {
     const int off = int(r.removed.size());
     if (r.requested.empty())
         util::notify(i18n::tr(r.leftOn.empty() ? "%s isn't wearing anything that comes off" : "%s has no body under its clothes: only accessories come off, and it wears none").c_str(), who.c_str());
-    else
-        util::notify(i18n::tr("%s: %d piece%s off%s").c_str(), who.c_str(), off, off == 1 ? "" : "s", r.base || r.bodyAssumed ? "" : " (accessories only: this model has no body under its clothes)");
+    else {
+        const std::string note = r.base || r.bodyAssumed ? std::string() : " " + i18n::tr("(accessories only: this model has no body under its clothes)");
+        if (off == 1) util::notify("%s: 1 piece off%s", who.c_str(), note.c_str());
+        else util::notify("%s: %d pieces off%s", who.c_str(), off, note.c_str());
+    }
     ui::refresh();
 }
 
@@ -1270,8 +1281,11 @@ void restorePed(const Ped p, const std::string who) {
     util::log("wardrobe: put clothes back on %s: %d off, %d of %zu back on, %zu didn't load, %d without a key; look %zu -> %zu", who.c_str(), off, on,
               keys.size(), missing.size(), noKey, before.size(), after.size());
     if (missing.empty() && !noKey) util::notify(i18n::tr("%s is back in its own clothes").c_str(), who.c_str());
-    else util::notify(i18n::tr("%s is back in its own clothes, except %d piece%s the game wouldn't load").c_str(), who.c_str(),
-                      int(missing.size()) + noKey, int(missing.size()) + noKey == 1 ? "" : "s");
+    else {
+        const int fail = int(missing.size()) + noKey;
+        if (fail == 1) util::notify("%s is back in its own clothes, except 1 piece the game wouldn't load", who.c_str());
+        else util::notify("%s is back in its own clothes, except %d pieces the game wouldn't load", who.c_str(), fail);
+    }
     ui::refresh();
 }
 
@@ -1504,8 +1518,8 @@ void dressPedIn(const Ped p, const std::string who, const Outfit o, const std::s
               "%zu kept as they couldn't be saved; look %zu -> %zu", who.c_str(), what.c_str(), o.look, off, on, toWear.size(), mine.size() - toWear.size(),
               missing.size(), noFit, o.kept.size(), before.size(), after.size());
     if (!noFit && missing.empty()) util::notify(i18n::tr("%s is wearing %s").c_str(), who.c_str(), what.c_str());
-    else util::notify(i18n::tr("%s is wearing %s: %d piece%s on, %d don't fit this body, %d didn't load").c_str(), who.c_str(), what.c_str(), on,
-                      on == 1 ? "" : "s", noFit, int(missing.size()));
+    else if (on == 1) util::notify("%s is wearing %s: 1 piece on, %d don't fit this body, %d didn't load", who.c_str(), what.c_str(), noFit, int(missing.size()));
+    else util::notify("%s is wearing %s: %d pieces on, %d don't fit this body, %d didn't load", who.c_str(), what.c_str(), on, noFit, int(missing.size()));
     ui::refresh();
 }
 // Save what p wears, with its model, as outfit `slot` (any slot, whatever was there). False (and why) when there's
@@ -1846,7 +1860,7 @@ void buildLiveMenus() {
         if (g_liveCatIdx < 0 || g_liveCatIdx >= kCatCount) return;
         const Body body = liveBody();
         m.title = i18n::name("category", kCats[g_liveCatIdx].name, kCats[g_liveCatIdx].name);
-        m.action("Search in " + m.title, "Filter by name or colour.", [] { search(ui::currentMenu()); });
+        m.action(util::fmt("Search in %s", m.title.c_str()), "Filter by name or colour.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         const std::string f = util::lower(m.filter), catName = kCats[g_liveCatIdx].name;
         const int group = kCats[g_liveCatIdx].group;
@@ -2127,7 +2141,7 @@ int buildMenu() {
         if (g_cat < 0 || g_cat >= kCatCount) return;
         reload();
         m.title = i18n::name("category", kCats[g_cat].name, kCats[g_cat].name);
-        m.action("Search in " + m.title, "Filter by name or colour.", [] { search(ui::currentMenu()); });
+        m.action(util::fmt("Search in %s", m.title.c_str()), "Filter by name or colour.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         const std::string f = util::lower(m.filter);
         const std::string catName = kCats[g_cat].name;

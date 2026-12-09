@@ -623,13 +623,13 @@ int buildSpawner() {
         auto& cats = models::categories(models::VEHICLES);
         if (g_cat < 0 || g_cat >= int(cats.size())) return;
         m.title = i18n::name("category", cats[size_t(g_cat)].name, cats[size_t(g_cat)].name);
-        m.action("Search in " + m.title, "Filter this category by name.", [] { searchPrompt(ui::currentMenu()); });
+        m.action(util::fmt("Search in %s", m.title.c_str()), "Filter this category by name.", [] { searchPrompt(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category again.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         addModelItems(m, cats[size_t(g_cat)].items, m.filter);
     };
     ui::get(g_searchMenu).rebuild = [](ui::Menu& m) {
         m.action("Search...", "Type part of a model name, e.g. \"dom\" for every Dominator.", [] { searchPrompt(g_searchMenu); })
-            .val([] { return ui::get(g_searchMenu).filter.empty() ? std::string("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
+            .val([] { return ui::get(g_searchMenu).filter.empty() ? i18n::tr("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
         if (ui::get(g_searchMenu).filter.empty()) return;
         std::vector<int> all(models::list(models::VEHICLES).size());
         for (size_t i = 0; i < all.size(); ++i) all[i] = int(i);
@@ -703,7 +703,7 @@ int buildOptions() {
     std::vector<std::string> powers(std::begin(kPowerNames), std::end(kPowerNames));
     ui::get(id)
         .link("Speedometer", speedo, "Your vehicle's speed on screen: units, position, peak speed and an accuracy check.")
-        .val([] { return std::string(speedometer::enabled() ? "On" : "Off"); })
+        .val([] { return i18n::tr(speedometer::enabled() ? "On" : "Off"); })
         .action(i18n::tr("Next Preset"), i18n::tr("Puts the next of the game's presets for the car you're in: paint and trim on a plain car (a "
                 "Lowline has 4), department and livery on a police car (a police Lowline has 6). Add Current Vehicle to List "
                 "keeps the one you pick."), [] { cycleVersion(+1); })

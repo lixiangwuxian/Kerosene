@@ -335,14 +335,14 @@ int buildMenu() {
         auto& cats = models::categories(models::PEDS);
         if (g_cat == -1) {  // several categories at once (an animal class or habitat)
             m.title = g_pickTitle;
-            m.action("Search in " + m.title, "Filter this category by name.", [] { search(ui::currentMenu()); });
+            m.action(util::fmt("Search in %s", m.title.c_str()), "Filter this category by name.", [] { search(ui::currentMenu()); });
             if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
             addModelItems(m, g_pick, m.filter);
             return;
         }
         if (g_cat < 0 || g_cat >= int(cats.size())) return;
         m.title = i18n::name("category", cats[size_t(g_cat)].name, cats[size_t(g_cat)].name);
-        m.action("Search in " + m.title, "Filter this category by name.", [] { search(ui::currentMenu()); });
+        m.action(util::fmt("Search in %s", m.title.c_str()), "Filter this category by name.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole category.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         addModelItems(m, cats[size_t(g_cat)].items, m.filter);
     };
@@ -383,7 +383,7 @@ int buildMenu() {
     ui::get(g_animalCtlMenu).rebuild = [](ui::Menu& m) { animals::rows(m); };
     ui::get(g_searchMenu).rebuild = [](ui::Menu& m) {
         m.action("Search...", "Type part of a model name, e.g. \"police\" or \"shark\".", [] { search(g_searchMenu); })
-            .val([] { return ui::get(g_searchMenu).filter.empty() ? std::string("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
+            .val([] { return ui::get(g_searchMenu).filter.empty() ? i18n::tr("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
         if (ui::get(g_searchMenu).filter.empty()) return;
         std::vector<int> all(models::list(models::PEDS).size());
         for (size_t i = 0; i < all.size(); ++i) all[i] = int(i);
@@ -394,7 +394,7 @@ int buildMenu() {
     for (const Character& c : kCharacters) {
         const Character cc = c;
         const std::string nm = charName(c);
-        ch.action("Spawn " + nm, "Spawn this story character next to you (only while the game has the character loaded).", [cc, nm] {
+        ch.action(util::fmt("Spawn %s", nm.c_str()), "Spawn this story character next to you (only while the game has the character loaded).", [cc, nm] {
               jobs::post(("Spawning " + nm).c_str(), [cc, nm] {
                   Ped p = characterPed(cc);
                   if (!game::exists(p)) return util::notify("%s isn't available at this point of the story", nm.c_str());
@@ -402,7 +402,7 @@ int buildMenu() {
                   util::notify("%s is here", nm.c_str());
               });
           }).exp();
-        ch.action("Become " + nm, "Switch your model to this character's model.", [cc, nm] {
+        ch.action(util::fmt("Become %s", nm.c_str()), "Switch your model to this character's model.", [cc, nm] {
               jobs::post(("Becoming " + nm).c_str(), [cc, nm] {
                   Ped p = characterPed(cc);
                   uint64_t key = game::exists(p) ? game::modelOf(p) : 0;
