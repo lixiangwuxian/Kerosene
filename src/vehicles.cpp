@@ -798,7 +798,10 @@ int buildOptions() {
         })
         .action("Stop", "Brings the vehicle to a dead stop.", [] {
             Vehicle v = needVehicle();
-            if (v.valid()) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
+            if (v.valid()) {
+                VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
+                ENTITY::SET_ENTITY_VELOCITY(v, game::vec(0.f, 0.f, 0.f));
+            }
         })
         .action("Flip Upright", "Puts the vehicle back on its wheels.", [] {
             Vehicle v = needVehicle();
@@ -857,6 +860,16 @@ void tick(double now) {
     }
     Vehicle v = game::vehicle();
     if (!v.valid()) return;
+    if (!ui::isOpen() && !ui::textInputActive() && !ui::capturingKey() && !freecam::active() && !noclip::active()) {
+        if (ui::keyPressed(VK_UP)) {
+            VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, ENTITY::GET_ENTITY_SPEED(v) + 15.f, FALSE);
+            util::notify("氮气加速");
+        } else if (ui::keyPressed(VK_DOWN)) {
+            VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
+            ENTITY::SET_ENTITY_VELOCITY(v, game::vec(0.f, 0.f, 0.f));
+            util::notify("载具急停");
+        }
+    }
     if (g_power > 0) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, kPower[g_power]);
     if (now < g_nextSlow) return;
     g_nextSlow = now + 0.5;

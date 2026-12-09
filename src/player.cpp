@@ -458,11 +458,23 @@ State& state() { return S; }
 void applyOffs(const State& b) {
     Ped p = game::me();
     if (!p.valid()) return;
-    if (b.god && !S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE); }
+    Ped sec = PLAYER::VI_GET_SECONDARY_PLAYER_PED();
+    const bool hasSec = game::exists(sec) && sec != p;
+    if (b.god && !S.god) {
+        ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE);
+        ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE);
+        if (hasSec) { ENTITY::SET_ENTITY_INVINCIBLE(sec, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(sec, TRUE); }
+    }
     if (b.invisible && !S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     if (b.freeze && !S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
-    if (b.policeIgnore && !S.policeIgnore) PLAYER::SET_POLICE_IGNORE_PLAYER(p, FALSE);
-    if (b.everyoneIgnore && !S.everyoneIgnore) PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, FALSE);
+    if (b.policeIgnore && !S.policeIgnore) {
+        PLAYER::SET_POLICE_IGNORE_PLAYER(p, FALSE);
+        if (hasSec) PLAYER::SET_POLICE_IGNORE_PLAYER(sec, FALSE);
+    }
+    if (b.everyoneIgnore && !S.everyoneIgnore) {
+        PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, FALSE);
+        if (hasSec) PLAYER::SET_EVERYONE_IGNORE_PLAYER(sec, FALSE);
+    }
     if (b.noRagdoll && !S.noRagdoll) {
         letGo(p);
         if (g_heldPed.valid() && g_heldPed != p && game::exists(g_heldPed)) letGo(g_heldPed);
@@ -691,11 +703,23 @@ void tick(double now) {
     }
     if (now < g_nextSlow) return;
     g_nextSlow = now + 0.5;
-    if (S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE); }
+    Ped sec = PLAYER::VI_GET_SECONDARY_PLAYER_PED();
+    const bool hasSec = game::exists(sec) && sec != p;
+    if (S.god) {
+        ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE);
+        ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE);
+        if (hasSec) { ENTITY::SET_ENTITY_INVINCIBLE(sec, TRUE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(sec, FALSE); }
+    }
     if (S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
     if (S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
-    if (S.policeIgnore) PLAYER::SET_POLICE_IGNORE_PLAYER(p, TRUE);
-    if (S.everyoneIgnore) PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, TRUE);
+    if (S.policeIgnore) {
+        PLAYER::SET_POLICE_IGNORE_PLAYER(p, TRUE);
+        if (hasSec) PLAYER::SET_POLICE_IGNORE_PLAYER(sec, TRUE);
+    }
+    if (S.everyoneIgnore) {
+        PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, TRUE);
+        if (hasSec) PLAYER::SET_EVERYONE_IGNORE_PLAYER(sec, TRUE);
+    }
     if (S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(0);
     if (S.stamina) PED::_RESTORE_PED_STAMINA(p, 100.f);
 }
