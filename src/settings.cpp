@@ -134,7 +134,8 @@ int buildMenu() {
               "A theme file you're editing is re-read as soon as you save it.", persist)
         .action("Reload Themes", "Re-scan Kerosene\\themes for theme files (also done every time the menu opens).", [] {
             int n = ui::reloadThemes();
-            util::notify("%d custom theme%s found", n, n == 1 ? "" : "s");
+            if (n == 1) util::notify("1 custom theme found");
+            else util::notify("%d custom themes found", n);
         })
         .toggle("Show Logo Banner", &s.showLogo, "The Kerosene banner (Kerosene\\banner.png) in the header, or the drawn wordmark.", persist)
         .toggle("Snow", &s.snow, "Falling snow in the banner on the Christmas theme (and custom themes with snow=1). Off: the menu is completely still while you aren't moving through it.", persist)

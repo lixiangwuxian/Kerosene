@@ -128,13 +128,13 @@ int buildMenu() {
         if (g_group < 0 || g_group >= kGroupCount) return;
         m.title = i18n::name("category", kGroups[g_group], kGroups[g_group]);
         m.action("Stop Animation", "End the current animation.", [] { stop(); });
-        m.action("Search in " + m.title, "Filter by name.", [] { search(ui::currentMenu()); });
+        m.action(util::fmt("Search in %s", m.title.c_str()), "Filter by name.", [] { search(ui::currentMenu()); });
         if (!m.filter.empty()) m.action("Clear Search", "Show the whole group.", [] { ui::get(ui::currentMenu()).filter.clear(); ui::refresh(); });
         addItems(m, g_group, m.filter);
     };
     ui::get(g_searchMenu).rebuild = [](ui::Menu& m) {
         m.action("Search...", "Type part of a name.", [] { search(g_searchMenu); })
-            .val([] { return ui::get(g_searchMenu).filter.empty() ? std::string("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
+            .val([] { return ui::get(g_searchMenu).filter.empty() ? i18n::tr("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
         m.action("Stop Animation", "End the current animation.", [] { stop(); });
         if (ui::get(g_searchMenu).filter.empty()) return;
         addItems(m, -1, m.filter);
