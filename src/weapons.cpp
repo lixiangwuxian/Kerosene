@@ -227,6 +227,7 @@ int indexOf(uint32_t h) {
 int kindOf(uint32_t h) { classify(); const int i = indexOf(h); return i < 0 ? kOther : g_kind[size_t(i)]; }
 int classOf(uint32_t h) { classify(); const int i = indexOf(h); return i < 0 ? -1 : g_class[size_t(i)]; }
 std::string nameOf(uint32_t h) { const Weapon* w = find(h); return w ? w->name : util::fmt("0x%08X", h); }
+std::string displayNameOf(uint32_t h) { const Weapon* w = find(h); return w ? i18n::nameHash("weapon", h, w->name) : util::fmt("0x%08X", h); }
 
 bool onBody(const Ped& p, uint32_t w) { return carried(p, w); }
 
@@ -239,8 +240,8 @@ std::string carriedNames(int kind) {
     if (t - g_bodyAt > 0.5 || t < g_bodyAt) { g_bodyCache = carriedAll(game::me()); g_bodyAt = t; }
     std::string s;
     for (uint32_t h : g_bodyCache)
-        if (kindOf(h) == kind) s += (s.empty() ? "" : ", ") + nameOf(h);
-    return s.empty() ? std::string("none") : s;
+        if (kindOf(h) == kind) s += (s.empty() ? "" : ", ") + displayNameOf(h);
+    return s.empty() ? i18n::tr("none") : s;
 }
 
 std::vector<uint32_t> carriedOfKind(const Ped& p, int kind) {
@@ -290,11 +291,11 @@ std::string describe(const std::vector<uint32_t>& weapons) {
     for (int k = 0; k < kOther; ++k) {
         if (want[k].empty()) continue;
         std::string names;
-        for (uint32_t h : want[k]) names += (names.empty() ? "" : ", ") + nameOf(h);
-        out += util::fmt("%s%s: %s.", out.empty() ? "" : " ", kKindName[k], names.c_str());
+        for (uint32_t h : want[k]) names += (names.empty() ? "" : ", ") + displayNameOf(h);
+        out += util::fmt("%s%s: %s.", out.empty() ? "" : " ", i18n::tr(kKindName[k]).c_str(), names.c_str());
     }
-    if (!extra.empty()) out += " Not carried (no room): " + extra + ".";
-    return out.empty() ? std::string("None of its weapons are in this game build.") : out;
+    if (!extra.empty()) out += " " + util::fmt("Not carried (no room): %s.", extra.c_str());
+    return out.empty() ? i18n::tr("None of its weapons are in this game build.") : out;
 }
 
 // Remove everything of one kind from your body. True when none is left. Worker fiber.
@@ -514,7 +515,9 @@ void buildLoadoutMenus() {
         classify();
         loadSaved();
         for (int k : {kLong, kHand, kMelee, kThrow}) {
-            m.info(kKindName[k], util::fmt("What you carry: %d place%s on your body.", kKindCap[k], kKindCap[k] == 1 ? "" : "s"),
+            m.info(kKindName[k],
+                   kKindCap[k] == 1 ? i18n::tr("What you carry: 1 place on your body.")
+                                    : util::fmt("What you carry: %d places on your body.", kKindCap[k]),
                    [k] { return carriedNames(k); });
         }
         m.link("Build a Loadout", g_builderMenu,
@@ -532,22 +535,22 @@ void buildLoadoutMenus() {
         });
         for (size_t i = 0; i < std::size(kPresets); ++i) {
             const Loadout lo = preset(i);
-            m.action(lo.name, "Equip: " + describe(lo.weapons) + " Replaces what you carry of those kinds; nothing is dropped.",
+            m.action(lo.name, util::fmt("Equip: %s Replaces what you carry of those kinds; nothing is dropped.", describe(lo.weapons).c_str()),
                      [i] { apply(preset(i), false); })
-                .val([] { return std::string("Preset"); });
+                .val([] { return i18n::tr("Preset"); });
         }
         for (size_t i = 0; i < g_saved.size(); ++i) {
             const int idx = int(i);
             m.link(g_saved[i].name, g_savedMenu, describe(g_saved[i].weapons), [idx] { g_savedSel = idx; })
-                .val([] { return std::string("Yours"); });
+                .val([] { return i18n::tr("Yours"); });
         }
     };
 
     ui::get(g_builderMenu).rebuild = [](ui::Menu& m) {
         buildChoices();
         for (int s = 0; s < 6; ++s) {
-            std::vector<std::string> opts{"Keep"};
-            for (uint32_t h : g_choices[kSlotKind[s]]) opts.push_back(nameOf(h));
+            std::vector<std::string> opts{i18n::tr("Keep")};
+            for (uint32_t h : g_choices[kSlotKind[s]]) opts.push_back(displayNameOf(h));
             m.list(kSlotName[s], &g_slot[s], opts,
                    "Keep leaves whatever you carry there. Weapons are sorted into places the way the game carries them.");
         }
@@ -609,7 +612,7 @@ void buildLoadoutMenus() {
         m.info("Weapons", "", [] {
             if (g_savedSel < 0 || g_savedSel >= int(g_saved.size())) return std::string();
             std::string s;
-            for (uint32_t h : g_saved[size_t(g_savedSel)].weapons) s += (s.empty() ? "" : ", ") + nameOf(h);
+            for (uint32_t h : g_saved[size_t(g_savedSel)].weapons) s += (s.empty() ? "" : ", ") + displayNameOf(h);
             return s;
         });
     };
